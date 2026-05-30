@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>我家 · 家庭协作</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --green: #1D9E75; --green-light: #E1F5EE; --green-dark: #085041; --green-mid: #0F6E56;
+    --amber: #BA7517; --amber-light: #FAEEDA;
+    --coral: #D85A30; --coral-light: #FAECE7;
+    --purple: #7F77DD; --purple-light: #EEEDFE;
+    --gray-bg: #F5F5F3; --white: #ffffff;
+    --text: #1a1a1a; --text-2: #666; --text-3: #999;
+    --border: rgba(0,0,0,0.08); --border-2: rgba(0,0,0,0.12);
+    --radius: 12px; --radius-sm: 8px;
+  }
+  body { font-family: -apple-system, 'PingFang SC', 'Helvetica Neue', sans-serif;
+    background: var(--gray-bg); color: var(--text); min-height: 100vh; }
+
+  /* Layout */
+  .app { max-width: 430px; margin: 0 auto; min-height: 100vh;
+    background: var(--gray-bg); display: flex; flex-direction: column; position: relative; }
+  .screen { display: none; flex: 1; flex-direction: column; padding-bottom: 70px; }
+  .screen.active { display: flex; }
+
+  /* Nav */
+  .nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 430px; background: var(--white);
+    border-top: 0.5px solid var(--border); display: flex;
+    padding: 8px 0 max(12px, env(safe-area-inset-bottom)); z-index: 100; }
+  .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center;
+    gap: 3px; font-size: 10px; color: var(--text-3); cursor: pointer; padding: 4px 0; }
+  .nav-item.active { color: var(--green); }
+  .nav-icon { font-size: 22px; line-height: 1; }
+
+  /* Header */
+  .page-header { padding: 16px 16px 12px; background: var(--white);
+    border-bottom: 0.5px solid var(--border); }
+  .page-title { font-size: 22px; font-weight: 600; color: var(--text); }
+  .page-sub { font-size: 13px; color: var(--text-2); margin-top: 2px; }
+
+  /* Cards */
+  .card { background: var(--white); border-radius: var(--radius);
+    padding: 14px 16px; margin: 0 16px 10px; }
+  .card-title { font-size: 12px; color: var(--text-3); font-weight: 500;
+    text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 10px; }
+
+  /* Buttons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 11px 20px; border-radius: var(--radius-sm); font-size: 14px;
+    font-weight: 500; cursor: pointer; border: none; transition: opacity 0.15s; }
+  .btn:active { opacity: 0.8; }
+  .btn-primary { background: var(--green); color: #fff; width: 100%; }
+  .btn-outline { background: transparent; color: var(--green);
+    border: 1.5px solid var(--green); width: 100%; }
+  .btn-sm { padding: 7px 14px; font-size: 13px; }
+
+  /* Input */
+  .input { width: 100%; padding: 11px 14px; border-radius: var(--radius-sm);
+    border: 1.5px solid var(--border-2); font-size: 14px; color: var(--text);
+    background: var(--white); outline: none; font-family: inherit; }
+  .input:focus { border-color: var(--green); }
+  .input-label { font-size: 13px; color: var(--text-2); margin-bottom: 6px; font-weight: 500; }
+  .input-group { margin-bottom: 14px; }
+
+  /* Avatar */
+  .avatar { width: 36px; height: 36px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 600; flex-shrink: 0; }
+  .av-g { background: var(--green-light); color: var(--green-dark); }
+  .av-a { background: var(--amber-light); color: #633806; }
+  .av-p { background: var(--purple-light); color: #3C3489; }
+  .av-c { background: var(--coral-light); color: #4A1B0C; }
+  .av-colors { background: var(--gray-bg); color: var(--text-2); }
+
+  /* ─── WELCOME ─── */
+  #screen-welcome { justify-content: center; align-items: center;
+    padding: 40px 32px; padding-bottom: 40px; }
+  .welcome-logo { font-size: 56px; margin-bottom: 16px; }
+  .welcome-title { font-size: 28px; font-weight: 700; color: var(--green-dark);
+    margin-bottom: 8px; text-align: center; }
+  .welcome-sub { font-size: 15px; color: var(--text-2); text-align: center;
+    line-height: 1.6; margin-bottom: 40px; }
+  .welcome-btns { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+
+  /* ─── CREATE / JOIN ─── */
+  #screen-create, #screen-join { padding: 24px 16px; padding-bottom: 24px; }
+  .back-btn { display: flex; align-items: center; gap: 4px; color: var(--green);
+    font-size: 14px; cursor: pointer; margin-bottom: 20px; background: none; border: none;
+    font-family: inherit; }
+  .screen-form-title { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .screen-form-sub { font-size: 14px; color: var(--text-2); margin-bottom: 24px; }
+
+  /* ─── HOME ─── */
+  #screen-home { overflow-y: auto; }
+  .home-banner { background: linear-gradient(135deg, var(--green) 0%, var(--green-mid) 100%);
+    padding: 20px 16px 24px; color: #fff; }
+  .home-greeting { font-size: 13px; opacity: 0.85; margin-bottom: 4px; }
+  .home-family { font-size: 24px; font-weight: 700; margin-bottom: 16px; }
+  .members-row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .member-chip { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .member-chip-name { font-size: 10px; color: rgba(255,255,255,0.9); }
+  .member-chip .avatar { border: 2px solid rgba(255,255,255,0.5); }
+  .add-member-chip { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; }
+  .add-member-chip .avatar { border: 2px dashed rgba(255,255,255,0.5); background: rgba(255,255,255,0.15); color: #fff; font-size: 18px; }
+  .add-member-chip span { font-size: 10px; color: rgba(255,255,255,0.8); }
+
+  .section-header { display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 16px 8px; }
+  .section-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .section-action { font-size: 13px; color: var(--green); cursor: pointer; }
+
+  .event-item { display: flex; align-items: center; gap: 10px;
+    padding: 10px 0; border-bottom: 0.5px solid var(--border); }
+  .event-item:last-child { border-bottom: none; }
+  .event-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .event-info { flex: 1; }
+  .event-name { font-size: 14px; font-weight: 500; }
+  .event-meta { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .event-tag { font-size: 11px; padding: 3px 8px; border-radius: 20px;
+    background: var(--green-light); color: var(--green-dark); flex-shrink: 0; }
+
+  .todo-item { display: flex; align-items: center; gap: 10px;
+    padding: 10px 0; border-bottom: 0.5px solid var(--border); cursor: pointer; }
+  .todo-item:last-child { border-bottom: none; }
+  .todo-check { width: 22px; height: 22px; border-radius: 50%;
+    border: 1.5px solid var(--border-2); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+  .todo-check.done { background: var(--green); border-color: var(--green); }
+  .todo-check.done::after { content: '✓'; color: #fff; font-size: 12px; font-weight: 600; }
+  .todo-text { flex: 1; font-size: 14px; }
+  .todo-text.done { color: var(--text-3); text-decoration: line-through; }
+  .todo-who { font-size: 11px; color: var(--text-3); }
+
+  .empty-state { text-align: center; padding: 24px 16px; color: var(--text-3); font-size: 14px; }
+
+  /* ─── CALENDAR ─── */
+  #screen-calendar { overflow-y: auto; }
+  .cal-header { background: var(--white); padding: 12px 16px 0; }
+  .cal-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .cal-nav-btn { width: 32px; height: 32px; border-radius: 50%;
+    border: 1px solid var(--border-2); background: var(--white);
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 14px; }
+  .cal-month { font-size: 16px; font-weight: 600; flex: 1; }
+  .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .cal-wd { text-align: center; font-size: 11px; color: var(--text-3); padding: 6px 0; }
+  .cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 4px 0 8px; }
+  .cal-day { aspect-ratio: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; border-radius: 50%;
+    font-size: 13px; cursor: pointer; position: relative; }
+  .cal-day.other { color: var(--text-3); }
+  .cal-day.today { background: var(--green); color: #fff; font-weight: 600; }
+  .cal-day.selected:not(.today) { background: var(--green-light); color: var(--green-dark); }
+  .cal-day .dot { width: 4px; height: 4px; border-radius: 50%;
+    background: var(--amber); position: absolute; bottom: 2px; }
+  .cal-day.today .dot { background: rgba(255,255,255,0.8); }
+
+  .cal-events-section { padding: 0 16px; margin-top: 12px; }
+  .cal-date-label { font-size: 14px; font-weight: 600; margin-bottom: 10px; color: var(--text); }
+  .cal-event-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: flex-start; }
+  .cal-event-time { font-size: 12px; color: var(--text-2); min-width: 40px; padding-top: 2px; }
+  .cal-event-line { width: 3px; border-radius: 2px; flex-shrink: 0; min-height: 34px; align-self: stretch; }
+  .cal-event-body { flex: 1; }
+  .cal-event-title { font-size: 14px; font-weight: 500; }
+  .cal-event-sub { font-size: 12px; color: var(--text-2); margin-top: 1px; }
+
+  .fab { position: fixed; bottom: 82px; right: calc(50% - 215px + 16px);
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--green); color: #fff; border: none;
+    font-size: 26px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px rgba(29,158,117,0.4); z-index: 99; }
+
+  /* ─── TODOS ─── */
+  #screen-todos { overflow-y: auto; }
+  .tabs { display: flex; gap: 8px; padding: 12px 16px; overflow-x: auto; }
+  .tab { flex-shrink: 0; padding: 6px 16px; border-radius: 20px; font-size: 13px;
+    border: 1px solid var(--border-2); cursor: pointer; background: var(--white); color: var(--text-2); }
+  .tab.active { background: var(--green); color: #fff; border-color: var(--green); }
+  .todo-list { padding: 0 16px; }
+  .todo-section-label { font-size: 11px; color: var(--text-3); font-weight: 600;
+    letter-spacing: 0.05em; margin: 14px 0 8px; }
+  .add-todo-row { display: flex; gap: 8px; padding: 12px 16px; }
+  .add-todo-row .input { flex: 1; }
+  .add-todo-btn { background: var(--green); color: #fff; border: none;
+    border-radius: var(--radius-sm); padding: 0 16px; font-size: 14px;
+    cursor: pointer; font-family: inherit; white-space: nowrap; }
+
+  /* ─── MODAL ─── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4);
+    z-index: 200; display: none; align-items: flex-end; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--white); border-radius: 20px 20px 0 0;
+    padding: 20px 20px max(24px, env(safe-area-inset-bottom));
+    width: 100%; max-width: 430px; }
+  .modal-title { font-size: 17px; font-weight: 600; margin-bottom: 18px; }
+  .modal-close { float: right; font-size: 20px; cursor: pointer; color: var(--text-3);
+    background: none; border: none; font-family: inherit; }
+
+  /* Toast */
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-80px);
+    background: var(--green-dark); color: #fff; padding: 10px 20px; border-radius: 20px;
+    font-size: 14px; z-index: 300; transition: transform 0.3s; white-space: nowrap; }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* Invite code box */
+  .invite-box { background: var(--green-light); border-radius: var(--radius-sm);
+    padding: 16px; text-align: center; margin: 12px 0; }
+  .invite-code { font-size: 32px; font-weight: 700; color: var(--green-dark);
+    letter-spacing: 6px; }
+  .invite-hint { font-size: 12px; color: var(--green-mid); margin-top: 6px; }
+
+  .loading { text-align: center; padding: 40px; color: var(--text-3); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- WELCOME -->
+  <div class="screen active" id="screen-welcome">
+    <div class="welcome-logo">🏠</div>
+    <div class="welcome-title">我家</div>
+    <div class="welcome-sub">把家人的日程、清单、待办<br>放在同一个地方</div>
+    <div class="welcome-btns">
+      <button class="btn btn-primary" onclick="showScreen('create')">创建我的家庭空间</button>
+      <button class="btn btn-outline" onclick="showScreen('join')">加入已有家庭</button>
+    </div>
+  </div>
+
+  <!-- CREATE FAMILY -->
+  <div class="screen" id="screen-create" style="padding-bottom:24px; overflow-y:auto;">
+    <button class="back-btn" onclick="showScreen('welcome')">← 返回</button>
+    <div class="screen-form-title">创建家庭空间</div>
+    <div class="screen-form-sub">给你们家起个名字，然后邀请家人加入</div>
+    <div class="input-group">
+      <div class="input-label">家庭名称</div>
+      <input class="input" id="family-name-input" placeholder="例如：李家、我家、幸福之家" maxlength="20">
+    </div>
+    <div class="input-group">
+      <div class="input-label">你的昵称</div>
+      <input class="input" id="my-name-input" placeholder="例如：爸爸、妈妈、小明">
+    </div>
+    <div class="input-group">
+      <div class="input-label">你的角色</div>
+      <select class="input" id="my-role-input">
+        <option value="爸爸">爸爸</option>
+        <option value="妈妈">妈妈</option>
+        <option value="爷爷">爷爷</option>
+        <option value="奶奶">奶奶</option>
+        <option value="孩子">孩子</option>
+        <option value="其他">其他</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" onclick="createFamily()">创建家庭空间 →</button>
+  </div>
+
+  <!-- JOIN FAMILY -->
+  <div class="screen" id="screen-join" style="padding-bottom:24px; overflow-y:auto;">
+    <button class="back-btn" onclick="showScreen('welcome')">← 返回</button>
+    <div class="screen-form-title">加入家庭</div>
+    <div class="screen-form-sub">输入家人分享给你的邀请码</div>
+    <div class="input-group">
+      <div class="input-label">邀请码（6位）</div>
+      <input class="input" id="invite-code-input" placeholder="例如：AB12CD" maxlength="6"
+        style="font-size:22px; letter-spacing:6px; text-transform:uppercase; text-align:center;">
+    </div>
+    <div class="input-group">
+      <div class="input-label">你的昵称</div>
+      <input class="input" id="join-name-input" placeholder="例如：妈妈、小宝">
+    </div>
+    <div class="input-group">
+      <div class="input-label">你的角色</div>
+      <select class="input" id="join-role-input">
+        <option value="妈妈">妈妈</option>
+        <option value="爸爸">爸爸</option>
+        <option value="爷爷">爷爷</option>
+        <option value="奶奶">奶奶</option>
+        <option value="孩子">孩子</option>
+        <option value="其他">其他</option>
+      </select>
+    </div>
+    <button class="btn btn-primary" onclick="joinFamily()">加入家庭 →</button>
+  </div>
+
+  <!-- HOME -->
+  <div class="screen" id="screen-home">
+    <div class="home-banner">
+      <div class="home-greeting" id="home-greeting">早上好 👋</div>
+      <div class="home-family" id="home-family-name">我家</div>
+      <div class="members-row" id="members-row"></div>
+    </div>
+    <div class="section-header">
+      <div class="section-title">今日日程</div>
+      <div class="section-action" onclick="showTab('calendar')">查看全部</div>
+    </div>
+    <div class="card" id="home-events"><div class="loading">加载中...</div></div>
+    <div class="section-header">
+      <div class="section-title">待办清单</div>
+      <div class="section-action" onclick="showTab('todos')">查看全部</div>
+    </div>
+    <div class="card" id="home-todos"><div class="loading">加载中...</div></div>
+    <div class="section-header" style="padding-top:8px">
+      <div class="section-title">邀请码</div>
+    </div>
+    <div class="card">
+      <div style="font-size:13px; color:var(--text-2); margin-bottom:8px">把邀请码发给家人，让他们加入</div>
+      <div class="invite-box">
+        <div class="invite-code" id="invite-code-display">------</div>
+        <div class="invite-hint">家人打开此页面，点"加入已有家庭"输入此码</div>
+      </div>
+      <button class="btn btn-outline btn-sm" onclick="copyInviteCode()">复制邀请码</button>
+    </div>
+  </div>
+
+  <!-- CALENDAR -->
+  <div class="screen" id="screen-calendar">
+    <div class="cal-header">
+      <div class="cal-nav">
+        <button class="cal-nav-btn" onclick="changeMonth(-1)">‹</button>
+        <div class="cal-month" id="cal-month-label"></div>
+        <button class="cal-nav-btn" onclick="changeMonth(1)">›</button>
+      </div>
+      <div class="cal-weekdays">
+        <div class="cal-wd">日</div><div class="cal-wd">一</div>
+        <div class="cal-wd">二</div><div class="cal-wd">三</div>
+        <div class="cal-wd">四</div><div class="cal-wd">五</div>
+        <div class="cal-wd">六</div>
+      </div>
+      <div class="cal-days" id="cal-days"></div>
+    </div>
+    <div class="cal-events-section">
+      <div class="cal-date-label" id="cal-selected-label"></div>
+      <div id="cal-events-list"></div>
+    </div>
+    <button class="fab" onclick="openAddEvent()">+</button>
+  </div>
+
+  <!-- TODOS -->
+  <div class="screen" id="screen-todos">
+    <div class="page-header">
+      <div class="page-title">家庭清单</div>
+      <div class="page-sub" id="todos-sub">全家共享</div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTodoTab('shopping')">购物清单</div>
+      <div class="tab" onclick="switchTodoTab('chores')">家务分工</div>
+      <div class="tab" onclick="switchTodoTab('bills')">缴费提醒</div>
+    </div>
+    <div class="add-todo-row">
+      <input class="input" id="todo-input" placeholder="添加新项目..." onkeydown="if(event.key==='Enter')addTodo()">
+      <button class="add-todo-btn" onclick="addTodo()">添加</button>
+    </div>
+    <div class="todo-list" id="todo-list"></div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="nav" id="main-nav" style="display:none">
+    <div class="nav-item active" onclick="showTab('home')" id="nav-home">
+      <div class="nav-icon">🏠</div><span>首页</span>
+    </div>
+    <div class="nav-item" onclick="showTab('calendar')" id="nav-calendar">
+      <div class="nav-icon">📅</div><span>日历</span>
+    </div>
+    <div class="nav-item" onclick="showTab('todos')" id="nav-todos">
+      <div class="nav-icon">✅</div><span>清单</span>
+    </div>
+  </nav>
+</div>
+
+<!-- ADD EVENT MODAL -->
+<div class="modal-overlay" id="modal-event">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('modal-event')">×</button>
+    <div class="modal-title">添加日程</div>
+    <div class="input-group">
+      <div class="input-label">日程名称</div>
+      <input class="input" id="event-title-input" placeholder="例如：小宝体检、爷爷复诊">
+    </div>
+    <div class="input-group">
+      <div class="input-label">日期</div>
+      <input class="input" type="date" id="event-date-input">
+    </div>
+    <div class="input-group">
+      <div class="input-label">时间（选填）</div>
+      <input class="input" type="time" id="event-time-input">
+    </div>
+    <div class="input-group">
+      <div class="input-label">地点（选填）</div>
+      <input class="input" id="event-location-input" placeholder="例如：儿童医院">
+    </div>
+    <div class="input-group">
+      <div class="input-label">负责人</div>
+      <select class="input" id="event-who-input"></select>
+    </div>
+    <button class="btn btn-primary" onclick="saveEvent()">保存日程</button>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://qtgpfktaoziitmudpuzp.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF0Z3Bma3Rhb3ppaXRtdWRwdXpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAxNjA5ODgsImV4cCI6MjA5NTczNjk4OH0.xDusRSyc_2fbsKv6kQhwhsKvnhDFjSqm8upcNCFfKq4';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let state = { familyId: null, familyName: '', myName: '', myRole: '', members: [], inviteCode: '' };
+let calState = { year: new Date().getFullYear(), month: new Date().getMonth(), selected: new Date() };
+let currentTodoTab = 'shopping';
+let allTodos = [];
+let allEvents = [];
+
+// ─── INIT ───
+window.onload = () => {
+  const saved = localStorage.getItem('wojia_state');
+  if (saved) {
+    state = JSON.parse(saved);
+    enterApp();
+  }
+  setGreeting();
+  const today = new Date();
+  document.getElementById('event-date-input').value = today.toISOString().split('T')[0];
+};
+
+function setGreeting() {
+  const h = new Date().getHours();
+  const g = h < 6 ? '夜深了' : h < 12 ? '早上好' : h < 18 ? '下午好' : '晚上好';
+  const el = document.getElementById('home-greeting');
+  if (el) el.textContent = g + ' 👋';
+}
+
+function saveState() { localStorage.setItem('wojia_state', JSON.stringify(state)); }
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  document.getElementById('main-nav').style.display = 'none';
+}
+
+function showTab(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('nav-' + name).classList.add('active');
+  document.getElementById('main-nav').style.display = 'flex';
+  if (name === 'home') loadHome();
+  if (name === 'calendar') { renderCalendar(); loadCalendarEvents(); }
+  if (name === 'todos') loadTodos();
+}
+
+function enterApp() {
+  document.getElementById('main-nav').style.display = 'flex';
+  showTab('home');
+  document.getElementById('home-family-name').textContent = state.familyName;
+  document.getElementById('invite-code-display').textContent = state.inviteCode;
+}
+
+// ─── CREATE FAMILY ───
+async function createFamily() {
+  const name = document.getElementById('family-name-input').value.trim();
+  const myName = document.getElementById('my-name-input').value.trim();
+  const myRole = document.getElementById('my-role-input').value;
+  if (!name || !myName) { showToast('请填写家庭名称和你的昵称'); return; }
+
+  const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+  const { data: fam, error: e1 } = await sb.from('families').insert({ name, invite_code: code }).select().single();
+  if (e1) { showToast('创建失败，请重试'); return; }
+
+  const { error: e2 } = await sb.from('members').insert({ family_id: fam.id, name: myName, role: myRole });
+  if (e2) { showToast('创建失败，请重试'); return; }
+
+  state = { familyId: fam.id, familyName: name, myName, myRole, inviteCode: code };
+  saveState();
+  showToast('🎉 家庭空间创建成功！');
+  enterApp();
+}
+
+// ─── JOIN FAMILY ───
+async function joinFamily() {
+  const code = document.getElementById('invite-code-input').value.trim().toUpperCase();
+  const myName = document.getElementById('join-name-input').value.trim();
+  const myRole = document.getElementById('join-role-input').value;
+  if (!code || !myName) { showToast('请填写邀请码和昵称'); return; }
+
+  const { data: fam, error: e1 } = await sb.from('families').select().eq('invite_code', code).single();
+  if (e1 || !fam) { showToast('邀请码不正确，请检查'); return; }
+
+  const { error: e2 } = await sb.from('members').insert({ family_id: fam.id, name: myName, role: myRole });
+  if (e2) { showToast('加入失败，请重试'); return; }
+
+  state = { familyId: fam.id, familyName: fam.name, myName, myRole, inviteCode: code };
+  saveState();
+  showToast('🎉 成功加入 ' + fam.name + '！');
+  enterApp();
+}
+
+// ─── LOAD HOME ───
+async function loadHome() {
+  document.getElementById('home-family-name').textContent = state.familyName;
+  document.getElementById('invite-code-display').textContent = state.inviteCode;
+
+  const { data: members } = await sb.from('members').select().eq('family_id', state.familyId);
+  state.members = members || [];
+  saveState();
+  renderMembers();
+
+  const today = new Date().toISOString().split('T')[0];
+  const { data: events } = await sb.from('events').select().eq('family_id', state.familyId).eq('event_date', today).order('event_time');
+  const evEl = document.getElementById('home-events');
+  if (!events || events.length === 0) {
+    evEl.innerHTML = '<div class="empty-state">今天暂无日程 🌟</div>';
+  } else {
+    evEl.innerHTML = events.map(e => `
+      <div class="event-item">
+        <div class="event-dot" style="background:var(--green)"></div>
+        <div class="event-info">
+          <div class="event-name">${e.title}</div>
+          <div class="event-meta">${e.event_time || '全天'}${e.location ? ' · ' + e.location : ''}</div>
+        </div>
+        ${e.assigned_to ? `<div class="event-tag">${e.assigned_to}</div>` : ''}
+      </div>`).join('');
+  }
+
+  const { data: todos } = await sb.from('todos').select().eq('family_id', state.familyId).eq('done', false).limit(4);
+  const tdEl = document.getElementById('home-todos');
+  if (!todos || todos.length === 0) {
+    tdEl.innerHTML = '<div class="empty-state">没有待办事项 ✨</div>';
+  } else {
+    tdEl.innerHTML = todos.map(t => `
+      <div class="todo-item" onclick="toggleTodoDone('${t.id}', ${t.done})">
+        <div class="todo-check ${t.done ? 'done' : ''}"></div>
+        <div class="todo-text ${t.done ? 'done' : ''}">${t.content}</div>
+        ${t.assigned_to ? `<div class="todo-who">${t.assigned_to}</div>` : ''}
+      </div>`).join('');
+  }
+}
+
+function renderMembers() {
+  const colors = ['av-g', 'av-a', 'av-p', 'av-c', 'av-colors'];
+  const row = document.getElementById('members-row');
+  row.innerHTML = state.members.map((m, i) => `
+    <div class="member-chip">
+      <div class="avatar ${colors[i % colors.length]}">${m.name[0]}</div>
+      <div class="member-chip-name">${m.name}</div>
+    </div>`).join('') + `
+    <div class="add-member-chip" onclick="copyInviteCode()">
+      <div class="avatar">＋</div>
+      <span>邀请</span>
+    </div>`;
+}
+
+// ─── CALENDAR ───
+function renderCalendar() {
+  const { year, month, selected } = calState;
+  const months = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+  document.getElementById('cal-month-label').textContent = `${year}年 ${months[month]}`;
+
+  const first = new Date(year, month, 1).getDay();
+  const days = new Date(year, month + 1, 0).getDate();
+  const today = new Date();
+
+  let html = '';
+  for (let i = 0; i < first; i++) {
+    const d = new Date(year, month, -first + i + 1).getDate();
+    html += `<div class="cal-day other">${d}</div>`;
+  }
+  for (let d = 1; d <= days; d++) {
+    const isToday = today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
+    const isSel = selected.getFullYear() === year && selected.getMonth() === month && selected.getDate() === d;
+    const hasEv = allEvents.some(e => {
+      const ed = new Date(e.event_date);
+      return ed.getFullYear() === year && ed.getMonth() === month && ed.getDate() === d;
+    });
+    html += `<div class="cal-day ${isToday ? 'today' : ''} ${isSel && !isToday ? 'selected' : ''}"
+      onclick="selectDay(${year},${month},${d})">${d}${hasEv ? '<div class="dot"></div>' : ''}</div>`;
+  }
+  document.getElementById('cal-days').innerHTML = html;
+
+  const wk = ['日','一','二','三','四','五','六'];
+  document.getElementById('cal-selected-label').textContent =
+    `${selected.getMonth()+1}月${selected.getDate()}日 · 周${wk[selected.getDay()]}`;
+  renderCalendarEvents();
+}
+
+async function loadCalendarEvents() {
+  const { data } = await sb.from('events').select().eq('family_id', state.familyId);
+  allEvents = data || [];
+  renderCalendar();
+}
+
+function renderCalendarEvents() {
+  const sel = calState.selected;
+  const dateStr = sel.toISOString().split('T')[0];
+  const dayEvents = allEvents.filter(e => e.event_date === dateStr);
+  const colors = ['var(--green)', 'var(--amber)', 'var(--purple)', 'var(--coral)'];
+  const el = document.getElementById('cal-events-list');
+  if (dayEvents.length === 0) {
+    el.innerHTML = '<div class="empty-state">这天没有日程，点 + 添加</div>';
+  } else {
+    el.innerHTML = dayEvents.map((e, i) => `
+      <div class="cal-event-row">
+        <div class="cal-event-time">${e.event_time || '全天'}</div>
+        <div class="cal-event-line" style="background:${colors[i%colors.length]}"></div>
+        <div class="cal-event-body">
+          <div class="cal-event-title">${e.title}</div>
+          <div class="cal-event-sub">${e.location || ''}${e.assigned_to ? ' · ' + e.assigned_to : ''}</div>
+        </div>
+      </div>`).join('');
+  }
+}
+
+function selectDay(y, m, d) {
+  calState.selected = new Date(y, m, d);
+  renderCalendar();
+}
+
+function changeMonth(dir) {
+  calState.month += dir;
+  if (calState.month > 11) { calState.month = 0; calState.year++; }
+  if (calState.month < 0) { calState.month = 11; calState.year--; }
+  renderCalendar();
+}
+
+function openAddEvent() {
+  const sel = calState.selected;
+  document.getElementById('event-date-input').value = sel.toISOString().split('T')[0];
+  const whoSel = document.getElementById('event-who-input');
+  whoSel.innerHTML = '<option value="">不指定</option>' +
+    state.members.map(m => `<option>${m.name}</option>`).join('');
+  document.getElementById('modal-event').classList.add('open');
+}
+
+async function saveEvent() {
+  const title = document.getElementById('event-title-input').value.trim();
+  const date = document.getElementById('event-date-input').value;
+  const time = document.getElementById('event-time-input').value;
+  const loc = document.getElementById('event-location-input').value.trim();
+  const who = document.getElementById('event-who-input').value;
+  if (!title || !date) { showToast('请填写日程名称和日期'); return; }
+
+  await sb.from('events').insert({
+    family_id: state.familyId, title, event_date: date,
+    event_time: time || null, location: loc || null, assigned_to: who || null
+  });
+  closeModal('modal-event');
+  document.getElementById('event-title-input').value = '';
+  document.getElementById('event-time-input').value = '';
+  document.getElementById('event-location-input').value = '';
+  showToast('日程已添加 ✅');
+  loadCalendarEvents();
+}
+
+// ─── TODOS ───
+async function loadTodos() {
+  const { data } = await sb.from('todos').select().eq('family_id', state.familyId).order('created_at', { ascending: false });
+  allTodos = data || [];
+  renderTodos();
+  document.getElementById('todos-sub').textContent = `${allTodos.filter(t=>!t.done).length} 项待办 · 全家共享`;
+}
+
+const todoCategories = { shopping: '购物清单', chores: '家务分工', bills: '缴费提醒' };
+
+function switchTodoTab(tab) {
+  currentTodoTab = tab;
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', Object.keys(todoCategories)[i] === tab);
+  });
+  document.getElementById('todo-input').placeholder = '添加' + todoCategories[tab] + '项目...';
+  renderTodos();
+}
+
+function renderTodos() {
+  const filtered = allTodos.filter(t => (t.category || 'shopping') === currentTodoTab);
+  const pending = filtered.filter(t => !t.done);
+  const done = filtered.filter(t => t.done);
+  const el = document.getElementById('todo-list');
+  let html = '';
+  if (pending.length === 0 && done.length === 0) {
+    html = '<div class="empty-state">还没有项目，添加一个吧 😊</div>';
+  } else {
+    if (pending.length > 0) {
+      html += '<div class="todo-section-label">待完成</div>';
+      html += pending.map(t => todoHtml(t)).join('');
+    }
+    if (done.length > 0) {
+      html += '<div class="todo-section-label">已完成</div>';
+      html += done.map(t => todoHtml(t)).join('');
+    }
+  }
+  el.innerHTML = html;
+}
+
+function todoHtml(t) {
+  return `<div class="todo-item" onclick="toggleTodoDone('${t.id}', ${t.done})">
+    <div class="todo-check ${t.done ? 'done' : ''}"></div>
+    <div class="todo-text ${t.done ? 'done' : ''}">${t.content}</div>
+    ${t.assigned_to ? `<div class="todo-who">${t.assigned_to}</div>` : ''}
+  </div>`;
+}
+
+async function addTodo() {
+  const content = document.getElementById('todo-input').value.trim();
+  if (!content) return;
+  await sb.from('todos').insert({
+    family_id: state.familyId, content, category: currentTodoTab
+  });
+  document.getElementById('todo-input').value = '';
+  loadTodos();
+}
+
+async function toggleTodoDone(id, currentDone) {
+  await sb.from('todos').update({ done: !currentDone }).eq('id', id);
+  const tab = document.getElementById('screen-todos').classList.contains('active') ? 'todos' : 'home';
+  if (tab === 'todos') loadTodos(); else loadHome();
+}
+
+// ─── UTILS ───
+function copyInviteCode() {
+  navigator.clipboard.writeText(state.inviteCode).then(() => showToast('邀请码已复制：' + state.inviteCode));
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+</script>
+</body>
+</html>
